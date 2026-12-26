@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyfall Archer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="shell">
+  <header class="hud" aria-live="polite">
+    <div class="stat"><span class="label">Punkte</span><span id="score">0</span></div>
+    <div class="stat"><span class="label">Welle</span><span id="wave">1</span></div>
+    <div class="stat"><span class="label">Leben</span><span id="lives" aria-label="3 Leben">♥♥♥</span></div>
+    <button id="pause" class="btn small" type="button">Pause</button>
+  </header>
+
+  <div class="stage">
+    <canvas id="c" width="960" height="540" role="img"
+      aria-label="Spielfeld: Bogenschütze links, Gegner fliegen von rechts heran"></canvas>
+
+    <section id="menu" class="overlay" aria-labelledby="title">
+      <h1 id="title">Skyfall Archer</h1>
+      <p id="menuText">Schütze die Festung vor den Himmelsgeistern.</p>
+      <button id="start" class="btn" type="button">Spiel starten</button>
+      <ul class="help">
+        <li><b>Maus / Touch:</b> ziehen zum Zielen, loslassen zum Schießen</li>
+        <li><b>Tastatur:</b> ↑ ↓ zielen, Leertaste halten für Kraft, loslassen schießt</li>
+        <li><b>P:</b> Pause</li>
+      </ul>
+    </section>
+  </div>
+</main>
+<script src="game.js"></script>
+</body>
+</html>
