@@ -1,0 +1,8 @@
+{
+  "appId": "com.th3animal.skyfallarcher",
+  "appName": "Skyfall Archer",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never"
+  }
+}

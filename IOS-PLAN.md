@@ -6,6 +6,10 @@ Entscheidung: HTML5/JS-Spiel bleibt Single Source, ein WebView-Wrapper (Capacito
 - Mac mit Xcode und Apple-Developer-Account (in dieser Linux-Umgebung nicht möglich).
 - Node.js; npm-Pakete (Vite, `@capacitor/core`, `@capacitor/ios`, `@capacitor/cli`, `@capacitor/preferences`) müssen vom Nutzer freigegeben werden. Die Installation wurde in dieser Sitzung abgelehnt und nicht ausgeführt.
 
+## Status
+- Done: Capacitor project in `game/ios` (landscape on iPhone), `npm run build:web` copies the web game to `www/`, `npm run ios:sync` syncs it into the Xcode project.
+- On a Mac: `cd game && npm install && npm run ios:sync && npx cap open ios`, then set the signing team in Xcode.
+
 ## Schritte
 1. **Spiel fertigstellen:** Logik von Darstellung trennen (reine Simulation, Canvas-Rendering, Eingabe), Tests mit `node:test`.
 2. **Mobile-Tauglichkeit:** Pointer-Events, Querformat, Skalierung, `viewport-fit=cover` plus Safe-Areas, Audio erst nach erster Geste starten, Pause bei `visibilitychange`.
