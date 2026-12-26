@@ -1,0 +1,21 @@
+# iOS-Plan (Capacitor)
+
+Entscheidung: HTML5/JS-Spiel bleibt Single Source, ein WebView-Wrapper (Capacitor) liefert die iOS-App.
+
+## Voraussetzungen
+- Mac mit Xcode und Apple-Developer-Account (in dieser Linux-Umgebung nicht möglich).
+- Node.js; npm-Pakete (Vite, `@capacitor/core`, `@capacitor/ios`, `@capacitor/cli`, `@capacitor/preferences`) müssen vom Nutzer freigegeben werden. Die Installation wurde in dieser Sitzung abgelehnt und nicht ausgeführt.
+
+## Schritte
+1. **Spiel fertigstellen:** Logik von Darstellung trennen (reine Simulation, Canvas-Rendering, Eingabe), Tests mit `node:test`.
+2. **Mobile-Tauglichkeit:** Pointer-Events, Querformat, Skalierung, `viewport-fit=cover` plus Safe-Areas, Audio erst nach erster Geste starten, Pause bei `visibilitychange`.
+3. **Persistenz:** Speicherstand hinter einer kleinen Schnittstelle; Web nutzt `localStorage`, iOS `@capacitor/preferences`.
+4. **Schrift und Assets lokal bündeln:** Keine Netzwerk-Fonts, damit die App offline läuft. Nur eigene oder lizenzierte Assets, Lizenzen dokumentieren.
+5. **Capacitor einrichten:** `npx cap init`, `npx cap add ios`, Build-Ordner als `webDir`, `npx cap sync ios`.
+6. **App-Elemente:** Icon, Launch-Screen, Bundle-ID, Anzeigename, Ausrichtung auf Querformat sperren, optional Haptik.
+7. **Test:** Simulator und echtes Gerät, 60-FPS-Messung, Speicherverbrauch, Unterbrechungen (Anruf, App-Wechsel).
+8. **Veröffentlichung:** Signing, TestFlight, Datenschutzangaben, Altersfreigabe, App-Store-Beschreibung und Screenshots.
+
+## Hinweise
+- Das Original-Spiel und seine Assets dürfen nicht in die App.
+- Offen: Monetarisierung, Sprachen (aktuell Deutsch), minimale iOS-Version.
