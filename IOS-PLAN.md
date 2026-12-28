@@ -20,6 +20,12 @@ Entscheidung: HTML5/JS-Spiel bleibt Single Source, ein WebView-Wrapper (Capacito
 7. **Test:** Simulator und echtes Gerät, 60-FPS-Messung, Speicherverbrauch, Unterbrechungen (Anruf, App-Wechsel).
 8. **Veröffentlichung:** Signing, TestFlight, Datenschutzangaben, Altersfreigabe, App-Store-Beschreibung und Screenshots.
 
+## iOS ohne Mac (Einschätzung, vor Nutzung in aktuellen Docs prüfen)
+- **Empfohlen: Capacitor + Cloud-Mac.** Der Code bleibt unverändert. Ein macOS-CI-Runner (GitHub Actions `macos-*`, Codemagic o. Ä.) führt `npm run ios:sync` und `xcodebuild` aus und lädt das Ergebnis zu TestFlight hoch.
+- **Expo/EAS:** Cloud-Builds ohne eigenen Mac, setzt aber ein React-Native-Projekt voraus. Das Spiel müsste in eine WebView eingebettet oder neu geschrieben werden. Für ein Canvas-Spiel kein Vorteil gegenüber Capacitor.
+- **Voraussetzung in allen Fällen:** Apple Developer Program (kostenpflichtig) für Signing, TestFlight und App Store. Ohne Mac lassen sich Zertifikate über die Apple-Developer-Webseite bzw. App-Store-Connect-API-Key erzeugen.
+- **Ohne Account:** Als PWA über GitHub Pages ("Zum Home-Bildschirm") nutzbar.
+
 ## Hinweise
 - Das Original-Spiel und seine Assets dürfen nicht in die App.
 - Offen: Monetarisierung, Sprachen (aktuell Deutsch), minimale iOS-Version.

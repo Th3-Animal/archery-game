@@ -3,7 +3,9 @@ import { maxPower } from "./sim.js";
 
 const px = (ctx, x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
 
-export function render(ctx, s) {
+export function render(ctx, s, shake = { x: 0, y: 0 }) {
+  ctx.save();
+  ctx.translate(shake.x, shake.y);
   const g = ctx.createLinearGradient(0, 0, 0, GROUND);
   g.addColorStop(0, "#0f172a");
   g.addColorStop(1, "#1e3a5f");
@@ -48,6 +50,7 @@ export function render(ctx, s) {
 
   px(ctx, 20, H - 22, 200, 10, "#0f172a");
   px(ctx, 20, H - 22, 200 * s.charge, 10, s.charge > 0.8 ? "#dc2626" : "#22c55e");
+  ctx.restore();
 }
 
 function drawTrajectory(ctx, s) {

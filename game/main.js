@@ -3,11 +3,14 @@ import { createState, startRun, update, beginDraw, release, setAim, selectArrow,
 import { render } from "./render.js";
 import * as sound from "./audio.js";
 import { loadBest, saveBest } from "./storage.js";
+import { createFx, trigger, step, offset } from "./fx.js";
 
 const $ = (id) => document.getElementById(id);
 const cv = $("c");
 const ctx = cv.getContext("2d");
 const s = createState();
+const fx = createFx();
+fx.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let paused = false;
 let best = loadBest();
 
@@ -70,6 +73,7 @@ function showPhase() {
 function handleEvents() {
   for (const e of s.events.splice(0)) {
     sound.play(e.type);
+    trigger(fx, e.type);
     if (e.type === "over") {
       if (s.score > best) { best = s.score; saveBest(best); }
       ui.title.textContent = "Turm gefallen";
@@ -126,6 +130,13 @@ ui.mute.addEventListener("click", () => {
   ui.mute.textContent = m ? "Ton aus" : "Ton an";
   ui.mute.setAttribute("aria-pressed", String(m));
 });
+const motionBtn = $("motion");
+const syncMotion = () => {
+  motionBtn.textContent = fx.reduced ? "Effekte aus" : "Effekte an";
+  motionBtn.setAttribute("aria-pressed", String(fx.reduced));
+};
+motionBtn.addEventListener("click", () => { fx.reduced = !fx.reduced; fx.trauma = 0; fx.stopLeft = 0; syncMotion(); });
+syncMotion();
 ui.start.addEventListener("click", () => { sound.unlock(); paused = false; startRun(s); ui.pause.textContent = "Pause"; showPhase(); });
 ui.next.addEventListener("click", () => { nextWave(s); showPhase(); });
 addEventListener("blur", () => { if (playing()) togglePause(); });
@@ -136,9 +147,10 @@ function loop(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0);
   last = ts;
   if (keyAim && playing()) setAim(s, s.aim + keyAim * dt * 1.2);
-  if (!paused) update(s, dt);
+  const simDt = step(fx, dt);
+  if (!paused && simDt > 0) update(s, simDt);
   handleEvents();
-  render(ctx, s);
+  render(ctx, s, offset(fx));
   hud();
   requestAnimationFrame(loop);
 }

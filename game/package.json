@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8123",
-    "test": "node --test sim.test.mjs",
+    "test": "node --test sim.test.mjs fx.test.mjs",
     "build:web": "node build-web.mjs",
     "ios:sync": "npm run build:web && cap sync ios"
   },
