@@ -1,9 +1,12 @@
 // Pure game logic: no DOM, no canvas. Rendering and input live elsewhere.
+import { neutralMods, computeMods } from "./relics.js";
+import { createRun, planWave, relicOffer, isBossWave, TOTAL_WAVES } from "./run.js";
+import { subRng } from "./rng.js";
 import { W, GROUND, GRAVITY, BOW, MIN_POWER, AIM_MIN, AIM_MAX, ARROWS, FOES, UPGRADES, START_LIVES } from "./config.js";
 
 export function createState(rng = Math.random) {
   return {
-    rng, phase: "menu", wave: 0, score: 0, gold: 0, lives: START_LIVES,
+    rng, mode: "classic", mods: neutralMods(), run: null, plan: null, offer: [], bosses: 0, cause: "", phase: "menu", wave: 0, score: 0, gold: 0, lives: START_LIVES,
     up: { power: 0, rate: 0, tower: 0 },
     ammo: { normal: Infinity, ember: 0, frost: 0 }, selected: "normal",
     arrows: [], foes: [], parts: [], toSpawn: 0, spawnT: 0,
@@ -16,16 +19,47 @@ export function startRun(s) {
   startWave(s);
 }
 
+// Roguelite run: everything content-related derives from the seed.
+export function startRiseRun(s, seed, { unlocked, meta = {}, ascension = 0 } = {}) {
+  Object.assign(s, createState(subRng(seed, "play")));
+  s.mode = "rise";
+  s.run = createRun(seed, { unlocked, ascension });
+  s.metaMods = meta;
+  s.mods = computeMods([], meta);
+  s.lives = START_LIVES + s.mods.lives;
+  startWave(s);
+}
+
+export function pickRelic(s, id) {
+  if (s.phase !== "relic" || !s.offer.includes(id)) return false;
+  s.run.relics.push(id);
+  const before = s.mods.lives;
+  s.mods = computeMods(s.run.relics, s.metaMods);
+  s.lives += s.mods.lives - before;
+  s.offer = [];
+  startWave(s);
+  return true;
+}
+
 export function startWave(s) {
   s.wave++;
-  s.toSpawn = 4 + s.wave * 2;
+  if (s.run) {
+    s.run.wave = s.wave;
+    s.plan = planWave(s.run.seed, s.wave, s.run.ascension);
+    s.toSpawn = s.plan.queue.length;
+    if (s.wave > 1 && (s.wave - 1) % 5 === 0) s.lives += s.mods.actHeal;
+    s.ammo.ember += s.mods.emberPerWave;
+    s.ammo.frost += s.mods.frostPerWave;
+  } else {
+    s.toSpawn = 4 + s.wave * 2;
+  }
   s.spawnT = 1;
   s.phase = "play";
   s.events.push({ type: "wave" });
 }
 
-export const maxPower = (s) => 820 + 60 * s.up.power;
-export const chargeTime = (s) => 1.1 * Math.pow(0.88, s.up.rate);
+export const maxPower = (s) => (820 + 60 * s.up.power) * s.mods.power;
+export const chargeTime = (s) => 1.1 * Math.pow(0.88, s.up.rate) * s.mods.charge;
 export const upgradeCost = (key, level) => Math.round(UPGRADES[key].base * Math.pow(UPGRADES[key].growth, level));
 
 export function pickFoeType(s) {
@@ -36,11 +70,12 @@ export function pickFoeType(s) {
 }
 
 function spawn(s) {
-  const type = pickFoeType(s);
+  const type = s.plan ? s.plan.queue.shift() : pickFoeType(s);
   const d = FOES[type];
+  const bonus = s.plan ? s.plan.speedBonus : s.wave * 4;
   s.foes.push({
-    type, x: W + 30, y: 90 + s.rng() * 230, r: d.r, hp: d.hp, ph: s.rng() * 6.28,
-    vx: -(d.speed + s.wave * 4), slow: 0,
+    type, x: W + 30, y: d.boss ? 200 : 90 + s.rng() * 230, r: d.r, hp: d.hp, ph: s.rng() * 6.28,
+    vx: -(d.speed + bonus) * s.mods.foeSpeed, slow: 0,
   });
 }
 
@@ -61,7 +96,11 @@ export function release(s) {
   s.drawing = false;
   const power = MIN_POWER + s.charge * (maxPower(s) - MIN_POWER);
   const type = s.selected;
-  s.arrows.push({ x: BOW.x, y: BOW.y, vx: Math.cos(s.aim) * power, vy: Math.sin(s.aim) * power, type, done: false });
+  const shots = 1 + s.mods.extra;
+  for (let i = 0; i < shots; i++) {
+    const angle = s.aim + (i - (shots - 1) / 2) * 0.09;
+    s.arrows.push({ x: BOW.x, y: BOW.y, vx: Math.cos(angle) * power, vy: Math.sin(angle) * power, type, done: false, pierce: s.mods.pierce, hits: [] });
+  }
   if (type !== "normal" && --s.ammo[type] <= 0) s.selected = "normal";
   s.charge = 0;
   s.events.push({ type: "shoot" });
@@ -81,7 +120,7 @@ function damage(s, f, amount) {
   if (f.hp <= 0) {
     const d = FOES[f.type];
     f.dead = true;
-    s.score += d.pts;
+    s.score += Math.round(d.pts * s.mods.scoreMul);
     s.gold += d.gold;
     burst(s, f.x, f.y, "#22c55e");
     s.events.push({ type: "kill" });
@@ -93,15 +132,21 @@ function damage(s, f, amount) {
 
 function impact(s, a, foe) {
   const kind = ARROWS[a.type];
+  const blast = Math.max(kind.blast, s.mods.splash);
   if (foe) {
-    damage(s, foe, 1);
+    damage(s, foe, 1 + s.mods.damage);
     if (kind.slow) foe.slow = kind.slow;
   }
-  if (kind.blast) {
+  if (blast) {
     for (const f of s.foes) {
-      if (f !== foe && Math.hypot(f.x - a.x, f.y - a.y) < kind.blast + f.r) damage(s, f, 1);
+      if (f !== foe && Math.hypot(f.x - a.x, f.y - a.y) < blast + f.r) damage(s, f, 1);
     }
     burst(s, a.x, a.y, "#f59e0b");
+  }
+  if (foe && !blast && a.pierce > 0) {
+    a.pierce--;
+    (a.hits ||= []).push(foe);
+    return;
   }
   a.done = true;
 }
@@ -114,14 +159,14 @@ export function update(s, dt) {
   if (s.toSpawn > 0 && (s.spawnT -= dt) <= 0) {
     spawn(s);
     s.toSpawn--;
-    s.spawnT = Math.max(0.5, 1.6 - s.wave * 0.08);
+    s.spawnT = (s.plan ? s.plan.gap : Math.max(0.5, 1.6 - s.wave * 0.08)) * s.mods.spawnGap;
   }
 
   for (const a of s.arrows) {
     a.vy += GRAVITY * dt;
     a.x += a.vx * dt;
     a.y += a.vy * dt;
-    const foe = s.foes.find((f) => !f.dead && Math.hypot(a.x - f.x, a.y - f.y) < f.r + 4);
+    const foe = s.foes.find((f) => !f.dead && !(a.hits?.includes(f)) && Math.hypot(a.x - f.x, a.y - f.y) < f.r + 4);
     if (foe) impact(s, a, foe);
     else if (a.y > GROUND) impact(s, a, null);
     else if (a.x > W + 40 || a.x < -40) a.done = true;
@@ -136,6 +181,7 @@ export function update(s, dt) {
     if (f.x < BOW.x + 20) {
       f.dead = true;
       s.lives--;
+      s.cause = f.type;
       burst(s, f.x, f.y, "#dc2626");
       s.events.push({ type: "leak" });
     }
@@ -149,6 +195,20 @@ export function update(s, dt) {
     s.phase = "over";
     s.drawing = false;
     s.events.push({ type: "over" });
+  } else if (s.toSpawn === 0 && s.foes.length === 0 && s.run) {
+    s.drawing = false;
+    s.charge = 0;
+    if (isBossWave(s.wave)) s.run.bosses++;
+    s.bosses = s.run.bosses;
+    if (s.wave >= TOTAL_WAVES) {
+      s.phase = "won";
+      s.events.push({ type: "won" });
+    } else {
+      s.offer = relicOffer(s.run);
+      s.events.push({ type: "cleared" });
+      if (s.offer.length) s.phase = "relic";
+      else startWave(s);
+    }
   } else if (s.toSpawn === 0 && s.foes.length === 0) {
     s.bonus = 20 + s.wave * 5;
     s.gold += s.bonus;

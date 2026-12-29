@@ -18,6 +18,11 @@ export const FOES = {
   wisp: { r: 16, hp: 1, speed: 55, gold: 8, pts: 10, color: "#dc2626" },
   brute: { r: 26, hp: 3, speed: 35, gold: 25, pts: 30, color: "#2563eb" },
   swift: { r: 12, hp: 1, speed: 95, gold: 15, pts: 20, color: "#f59e0b" },
+  shell: { r: 20, hp: 2, speed: 45, gold: 18, pts: 25, color: "#7c3aed" },
+  darter: { r: 11, hp: 1, speed: 125, gold: 18, pts: 25, color: "#06b6d4" },
+  warden: { r: 44, hp: 18, speed: 22, gold: 0, pts: 300, color: "#0ea5e9", boss: true },
+  rider: { r: 40, hp: 28, speed: 30, gold: 0, pts: 500, color: "#a855f7", boss: true },
+  maw: { r: 50, hp: 42, speed: 26, gold: 0, pts: 800, color: "#e11d48", boss: true },
 };
 
 export const UPGRADES = {

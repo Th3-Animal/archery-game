@@ -1,8 +1,12 @@
 import { W, H, BOW, ARROWS, UPGRADES } from "./config.js";
-import { createState, startRun, update, beginDraw, release, setAim, selectArrow, buyUpgrade, buyAmmo, nextWave, upgradeCost } from "./sim.js";
+import { createState, startRun, startRiseRun, pickRelic, update, beginDraw, release, setAim, selectArrow, buyUpgrade, buyAmmo, nextWave, upgradeCost } from "./sim.js";
 import { render } from "./render.js";
 import * as sound from "./audio.js";
-import { loadBest, saveBest } from "./storage.js";
+import { loadBest, saveBest, loadProfile, saveProfile } from "./storage.js";
+import { RELICS } from "./relics.js";
+import { ACTS, actOf, waveInAct, WAVES_PER_ACT, TOTAL_WAVES } from "./run.js";
+import { META_ITEMS, unlockedRelics, metaMods, buyMeta, endRun } from "./meta.js";
+import { dailySeed, randomSeed } from "./rng.js";
 import { createFx, trigger, step, offset } from "./fx.js";
 
 const $ = (id) => document.getElementById(id);
@@ -13,17 +17,32 @@ const fx = createFx();
 fx.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let paused = false;
 let best = loadBest();
+const profile = loadProfile();
+let dailyRun = false;
 
 const ui = {
   score: $("score"), wave: $("wave"), gold: $("gold"), lives: $("lives"),
   menu: $("menu"), shop: $("shop"), start: $("start"), pause: $("pause"), mute: $("mute"),
+  relic: $("relic"), relicInfo: $("relicInfo"), relicItems: $("relicItems"),
+  meta: $("meta"), metaInfo: $("metaInfo"), metaItems: $("metaItems"), essence: $("essence"),
+  startRise: $("startRise"), startDaily: $("startDaily"), openMeta: $("openMeta"), closeMeta: $("closeMeta"),
+  waveLabel: $("waveLabel"), goldLabel: $("goldLabel"),
   title: $("title"), text: $("menuText"), shopInfo: $("shopInfo"), items: $("shopItems"), next: $("next"),
 };
 
 function hud() {
   ui.score.textContent = s.score;
-  ui.wave.textContent = Math.max(1, s.wave);
-  ui.gold.textContent = s.gold;
+  if (s.mode === "rise" && s.run) {
+    ui.waveLabel.textContent = `Akt ${actOf(Math.max(1, s.wave)) + 1}`;
+    ui.wave.textContent = `${waveInAct(Math.max(1, s.wave))}/${WAVES_PER_ACT}`;
+    ui.goldLabel.textContent = "Relikte";
+    ui.gold.textContent = s.run.relics.length;
+  } else {
+    ui.waveLabel.textContent = "Welle";
+    ui.wave.textContent = Math.max(1, s.wave);
+    ui.goldLabel.textContent = "Gold";
+    ui.gold.textContent = s.gold;
+  }
   ui.lives.textContent = "♥".repeat(Math.max(0, s.lives));
   ui.lives.setAttribute("aria-label", `${Math.max(0, s.lives)} Leben`);
   for (const b of document.querySelectorAll(".ammo-btn")) {
@@ -64,17 +83,92 @@ function renderShop() {
   }
 }
 
+function renderRelics() {
+  const act = ACTS[actOf(s.wave)];
+  ui.relicInfo.textContent = `${act.name} · Welle ${s.wave}/${TOTAL_WAVES} geschafft · Seed ${s.run.seed}`;
+  ui.relicItems.replaceChildren();
+  for (const id of s.offer) {
+    const r = RELICS[id];
+    const row = document.createElement("div");
+    row.className = "item";
+    const txt = document.createElement("span");
+    txt.innerHTML = `${r.name}<small>${r.text}</small>`;
+    const btn = document.createElement("button");
+    btn.className = "btn small";
+    btn.type = "button";
+    btn.textContent = "Wählen";
+    btn.addEventListener("click", () => { if (pickRelic(s, id)) { sound.play("kill"); showPhase(); } });
+    row.append(txt, btn);
+    ui.relicItems.append(row);
+  }
+}
+
+function renderMeta() {
+  ui.metaInfo.textContent = `Essenz: ${profile.essence} · Beste Welle: ${profile.bestWave} · Siege: ${profile.wins}`;
+  ui.essence.textContent = profile.essence;
+  ui.metaItems.replaceChildren();
+  for (const [id, m] of Object.entries(META_ITEMS)) {
+    const have = profile.bought[id] || 0;
+    const max = m.max ?? 1;
+    const row = document.createElement("div");
+    row.className = "item";
+    const txt = document.createElement("span");
+    txt.innerHTML = `${m.name}<small>${have}/${max}</small>`;
+    const btn = document.createElement("button");
+    btn.className = "btn small";
+    btn.type = "button";
+    btn.textContent = have >= max ? "–" : `${m.cost} Essenz`;
+    btn.disabled = have >= max || profile.essence < m.cost;
+    btn.addEventListener("click", () => { if (buyMeta(profile, id)) { saveProfile(profile); sound.play("kill"); renderMeta(); } });
+    row.append(txt, btn);
+    ui.metaItems.append(row);
+  }
+}
+
 function showPhase() {
-  ui.menu.hidden = s.phase !== "menu" && s.phase !== "over";
+  const menuPhase = s.phase === "menu" || s.phase === "over" || s.phase === "won";
+  ui.menu.hidden = !menuPhase || metaOpen;
+  ui.meta.hidden = !metaOpen;
   ui.shop.hidden = s.phase !== "shop";
+  ui.relic.hidden = s.phase !== "relic";
+  ui.essence.textContent = profile.essence;
   if (s.phase === "shop") { renderShop(); ui.next.focus(); }
+  if (s.phase === "relic") { renderRelics(); ui.relicItems.querySelector("button")?.focus(); }
+  if (metaOpen) { renderMeta(); ui.closeMeta.focus(); }
+}
+
+let metaOpen = false;
+const FOE_NAMES = { wisp: "Irrlicht", brute: "Wolkenbulle", swift: "Windhuscher", shell: "Panzergeist", darter: "Blitzflitzer", warden: "Wolkenwächter", rider: "Sturmreiter", maw: "Sternenschlund" };
+
+function beginRise(daily) {
+  sound.unlock();
+  paused = false;
+  dailyRun = daily;
+  const seed = daily ? dailySeed() : randomSeed();
+  startRiseRun(s, seed, { unlocked: unlockedRelics(profile), meta: metaMods(profile), ascension: Math.min(profile.wins, 5) });
+  ui.pause.textContent = "Pause";
+  showPhase();
+}
+
+function finishRise(won) {
+  const today = dailySeed().slice(6);
+  const { gained } = endRun(profile, { wave: s.wave, score: s.score, bosses: s.bosses, won, daily: dailyRun, today });
+  saveProfile(profile);
+  ui.title.textContent = won ? "Himmel gerettet!" : "Turm gefallen";
+  const cause = !won && s.cause ? ` · Besiegt von: ${FOE_NAMES[s.cause] ?? s.cause}` : "";
+  ui.text.textContent = `Akt ${actOf(s.wave) + 1}, Welle ${s.wave} · Punkte ${s.score} · Relikte ${s.run.relics.length}${cause} · Seed ${s.run.seed} · +${gained} Essenz`;
+  ui.start.textContent = "Klassik starten";
+  showPhase();
+  ui.startRise.focus();
 }
 
 function handleEvents() {
   for (const e of s.events.splice(0)) {
     sound.play(e.type);
     trigger(fx, e.type);
-    if (e.type === "over") {
+    if ((e.type === "over" || e.type === "won") && s.mode === "rise") {
+      finishRise(e.type === "won");
+    } else if (e.type === "over") {
       if (s.score > best) { best = s.score; saveBest(best); }
       ui.title.textContent = "Turm gefallen";
       ui.text.textContent = `Punkte: ${s.score} · Welle: ${s.wave} · Bestwert: ${best}`;
@@ -137,6 +231,10 @@ const syncMotion = () => {
 };
 motionBtn.addEventListener("click", () => { fx.reduced = !fx.reduced; fx.trauma = 0; fx.stopLeft = 0; syncMotion(); });
 syncMotion();
+ui.startRise.addEventListener("click", () => beginRise(false));
+ui.startDaily.addEventListener("click", () => beginRise(true));
+ui.openMeta.addEventListener("click", () => { metaOpen = true; showPhase(); });
+ui.closeMeta.addEventListener("click", () => { metaOpen = false; showPhase(); ui.openMeta.focus(); });
 ui.start.addEventListener("click", () => { sound.unlock(); paused = false; startRun(s); ui.pause.textContent = "Pause"; showPhase(); });
 ui.next.addEventListener("click", () => { nextWave(s); showPhase(); });
 addEventListener("blur", () => { if (playing()) togglePause(); });

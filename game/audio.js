@@ -32,6 +32,7 @@ const SOUNDS = {
   kill: () => { tone(660, 0.1, "square"); tone(880, 0.12, "square", 0.04); },
   leak: () => tone(110, 0.3, "sawtooth", 0.07, -50),
   cleared: () => { tone(523, 0.12); setTimeout(() => tone(784, 0.2), 120); },
+  won: () => { tone(523, 0.15); setTimeout(() => tone(659, 0.15), 150); setTimeout(() => tone(988, 0.35), 300); },
   over: () => tone(150, 0.6, "sawtooth", 0.07, -100),
 };
 
